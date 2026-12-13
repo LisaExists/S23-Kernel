@@ -1465,7 +1465,8 @@ static void __ref cdev_print(struct work_struct *work)
 
 	pr_info("thermal: cdev%s\n", buffer);
 
-	schedule_delayed_work(&cdev_print_work, HZ * 5);
+	queue_delayed_work(system_freezable_power_efficient_wq,
+			   &cdev_print_work, HZ * 5);
 }
 
 static int thermal_pm_notify(struct notifier_block *nb,
@@ -1504,7 +1505,8 @@ static int thermal_pm_notify(struct notifier_block *nb,
 		}
 
 		/* SEC_PM */
-		schedule_delayed_work(&cdev_print_work, 0);
+		queue_delayed_work(system_freezable_power_efficient_wq,
+				   &cdev_print_work, 0);
 
 		break;
 	default:
@@ -1543,8 +1545,9 @@ static int __init thermal_init(void)
 			result);
 
 	/* SEC_PM */
-	INIT_DELAYED_WORK(&cdev_print_work, cdev_print);
-	schedule_delayed_work(&cdev_print_work, 0);
+	INIT_DEFERRABLE_WORK(&cdev_print_work, cdev_print);
+	queue_delayed_work(system_freezable_power_efficient_wq,
+			   &cdev_print_work, 0);
 
 	return 0;
 
