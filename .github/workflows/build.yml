@@ -1,0 +1,159 @@
+name: Build S23 (dm1q) One UI 8.5 GKI Kernel
+
+on:
+  push:
+    branches:
+      - android13-5.15
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - android13-5.15
+  workflow_dispatch:
+    inputs:
+      ksu_ref:
+        description: "KernelSU-Next tag/ref (default: latest stable release)"
+        required: false
+        default: "latest"
+        type: string
+      publish_release:
+        description: "Publish flashable AnyKernel3 ZIP as a GitHub Release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ARM64 GKI Image & AnyKernel3 (dm1q / One UI 8.5)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout S23-Kernel
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc \
+            bison \
+            flex \
+            libssl-dev \
+            libelf-dev \
+            cpio \
+            xz-utils \
+            lz4 \
+            zstd \
+            dwarves \
+            zip \
+            curl \
+            gcc-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabi
+
+      - name: Setup AOSP Clang toolchain (clang-r584948)
+        run: |
+          mkdir -p "${HOME}/toolchains/clang-r584948"
+          curl -fsSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/mirror-goog-main-llvm-toolchain-source/clang-r584948.tar.gz" \
+            | tar -xz -C "${HOME}/toolchains/clang-r584948"
+          echo "${HOME}/toolchains/clang-r584948/bin" >> "${GITHUB_PATH}"
+          echo "LD_LIBRARY_PATH=${HOME}/toolchains/clang-r584948/lib64:${LD_LIBRARY_PATH:-}" >> "${GITHUB_ENV}"
+
+      - name: Print toolchain versions
+        run: |
+          clang --version
+          ld.lld --version
+          pahole --version
+
+      - name: Fetch latest stable KernelSU-Next and build S23 (dm1q) GKI Image
+        env:
+          OUT_DIR: ${{ github.workspace }}/out
+          KSU_REF: ${{ github.event.inputs.ksu_ref || 'latest' }}
+          KBUILD_BUILD_USER: github-actions
+          KBUILD_BUILD_HOST: s23-dm1q
+        run: |
+          ./build_s23.sh
+          KERNEL_RELEASE="$(cat out/include/config/kernel.release)"
+          KSU_TAG="$(cat out/ksu_version.txt)"
+          echo "KERNEL_RELEASE=${KERNEL_RELEASE}" >> "${GITHUB_ENV}"
+          echo "KSU_TAG=${KSU_TAG}" >> "${GITHUB_ENV}"
+          echo "Built kernel release: ${KERNEL_RELEASE} (KernelSU-Next ${KSU_TAG})"
+
+      - name: Package flashable AnyKernel3 ZIP (S23 dm1q Aqua-compatible layout)
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/.github AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+
+          cat > AnyKernel3/anykernel.sh <<EOF
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          ### AnyKernel setup
+          properties() { '
+          kernel.string=S23-Kernel (dm1q / One UI 8.5 / KernelSU-Next ${KSU_TAG})
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=dm1q
+          device.name2=
+          device.name3=
+          supported.versions=
+          supported.patchlevels=
+          supported.vendorpatchlevels=
+          '; }
+
+          ### AnyKernel install
+          boot_attributes() {
+            set_perm_recursive 0 0 755 644 \$RAMDISK/*;
+            set_perm_recursive 0 0 750 750 \$RAMDISK/init* \$RAMDISK/sbin;
+          }
+
+          BLOCK=boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          EOF
+
+          cp out/arch/arm64/boot/Image AnyKernel3/Image
+          mkdir -p artifacts
+          ZIP_NAME="S23-Kernel-${KERNEL_RELEASE}-KSUN-${KSU_TAG}-AnyKernel3.zip"
+          (cd AnyKernel3 && zip -r9 "../artifacts/${ZIP_NAME}" .)
+          cp out/arch/arm64/boot/Image "artifacts/Image-${KERNEL_RELEASE}"
+          (cd artifacts && sha256sum "${ZIP_NAME}" "Image-${KERNEL_RELEASE}" > SHA256SUMS.txt)
+          ls -lh artifacts/
+          cat artifacts/SHA256SUMS.txt
+          echo "ZIP_NAME=${ZIP_NAME}" >> "${GITHUB_ENV}"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: S23-Kernel-${{ env.KERNEL_RELEASE }}-KSUN-${{ env.KSU_TAG }}
+          path: artifacts/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: S23-Kernel ${{ env.KERNEL_RELEASE }} (KSUN ${{ env.KSU_TAG }})
+          body: |
+            ### Samsung Galaxy S23 (`dm1q` / SM-S911B EUX) — One UI 8.5 GKI 5.15 Kernel
+            - **Kernel release:** `${{ env.KERNEL_RELEASE }}`
+            - **Root:** KernelSU-Next `${{ env.KSU_TAG }}` (latest stable fetched via official `setup.sh`, built-in, no SUSFS)
+            - **Toolchain:** AOSP `clang-r584948` (Clang 22 / LLD, ThinLTO)
+            - **Highlights:** AOSP `android13-5.15-lts` (Linux `5.15.227`), Google BBRv3 + TCP PLB, MGLRU enabled by default, Linux 6.14+ NTSync, 16-byte aligned `clear_page()`, scheduler/F2FS/VFS optimizations.
+          files: |
+            artifacts/*.zip
+            artifacts/Image-*
+            artifacts/SHA256SUMS.txt

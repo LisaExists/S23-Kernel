@@ -1,150 +1,67 @@
-# How do I submit patches to Android Common Kernels
+# S23-Kernel (`dm1q` / SM-S911B EUX — One UI 8.5)
 
-1. BEST: Make all of your changes to upstream Linux. If appropriate, backport to the stable releases.
-   These patches will be merged automatically in the corresponding common kernels. If the patch is already
-   in upstream Linux, post a backport of the patch that conforms to the patch requirements below.
-   - Do not send patches upstream that contain only symbol exports. To be considered for upstream Linux,
-additions of `EXPORT_SYMBOL_GPL()` require an in-tree modular driver that uses the symbol -- so include
-the new driver or changes to an existing driver in the same patchset as the export.
-   - When sending patches upstream, the commit message must contain a clear case for why the patch
-is needed and beneficial to the community. Enabling out-of-tree drivers or functionality is not
-not a persuasive case.
+Custom **GKI 2.0 (`android13-5.15`)** Linux **5.15.227** common kernel tailored for the **Samsung Galaxy S23 (`dm1q`, SM-S911B EUX, Snapdragon 8 Gen 2 / SM8550)** running **One UI 8.5**, with the **latest stable KernelSU-Next** fetched dynamically at build time and KMI-safe security & performance backports from newer Linux kernels.
 
-2. LESS GOOD: Develop your patches out-of-tree (from an upstream Linux point-of-view). Unless these are
-   fixing an Android-specific bug, these are very unlikely to be accepted unless they have been
-   coordinated with kernel-team@android.com. If you want to proceed, post a patch that conforms to the
-   patch requirements below.
+---
 
-# Common Kernel patch requirements
+## Features & Backports
 
-- All patches must conform to the Linux kernel coding standards and pass `scripts/checkpatch.pl`
-- Patches shall not break gki_defconfig or allmodconfig builds for arm, arm64, x86, x86_64 architectures
-(see  https://source.android.com/setup/build/building-kernels)
-- If the patch is not merged from an upstream branch, the subject must be tagged with the type of patch:
-`UPSTREAM:`, `BACKPORT:`, `FROMGIT:`, `FROMLIST:`, or `ANDROID:`.
-- All patches must have a `Change-Id:` tag (see https://gerrit-review.googlesource.com/Documentation/user-changeid.html)
-- If an Android bug has been assigned, there must be a `Bug:` tag.
-- All patches must have a `Signed-off-by:` tag by the author and the submitter
+### Base & Security Backports
+- **Samsung SM8550 Minimal OEM Common Kernel Base**: Rebased on [`samsung-sm8550/kernel_samsung_sm8550-common`](https://github.com/samsung-sm8550/kernel_samsung_sm8550-common) (Edgars Cirulis's clean, known-booting minimal OEM `android13-5.15` GKI base) preserving Samsung's GKI KMI ABI so stock One UI 8.5 `vendor_dlkm` modules load cleanly.
+- **AOSP `android13-5.15-lts` through Linux `5.15.227` (Dec 2026)**: Synced upstream Linux 5.15.y LTS and Android security/CVE fixes from `5.15.209` through `5.15.227`.
+- **GKI KMI-Safe Kernel Hardening**: Preserves `CONFIG_SLAB_FREELIST_RANDOM`, `CONFIG_SLAB_FREELIST_HARDENED`, `CONFIG_HARDENED_USERCOPY`, `CONFIG_INIT_ON_ALLOC_DEFAULT_ON`, `CONFIG_BPF_JIT_ALWAYS_ON`, and `CONFIG_RELR=y`.
+- **Clean Boot-Safe Configuration**: Minimal surgical `arch/arm64/configs/s23_dm1q.fragment` built on top of `gki_defconfig` with `CONFIG_ZRAM=y`, `CONFIG_ZSMALLOC=y`, `CONFIG_RELR=y`, `CONFIG_LTO_CLANG_THIN=y`, and zero Samsung anti-root/FIPS/UBSAN/MODULE_SIG traps.
 
-Additional requirements are listed below based on patch type
+### Root Integration
+- **KernelSU-Next (latest release, built-in, no SUSFS)**: Integrated via the official [KernelSU-Next `setup.sh`](https://kernelsu-next.github.io/webpage/pages/installation.html) script (`curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -`) on every local (`./build_s23.sh`) and GitHub Actions build. On GKI 5.15+, KernelSU-Next v3.x uses native arm64 syscall tracepoint and LSM hooks without intrusive legacy VFS patches.
 
-## Requirements for backports from mainline Linux: `UPSTREAM:`, `BACKPORT:`
+### Performance Backports (from Linux 6.x / Upstream)
+- **Google BBRv3 + TCP PLB**: Backported with Android KABI compliance (`CONFIG_TCP_CONG_BBR3=y`, default congestion control) alongside `FQ`, `FQ_CODEL`, `CAKE`, `PIE`, and `FQ_PIE` qdiscs.
+- **MGLRU Enabled by Default**: Multi-Gen LRU (`CONFIG_LRU_GEN_ENABLED=y`) active from boot with LZ4 / LZ4HC / ZSTD compression support.
+- **Linux 6.14+ NTSync**: Backported `drivers/misc/ntsync.c` (`CONFIG_NTSYNC=y`) for low-overhead Wine/Proton/Winlator synchronization.
+- **ARM64 Memory Alignment**: 16-byte aligned `clear_page()` for `CONFIG_INIT_ON_ALLOC_DEFAULT_ON` (stock scalar `memcmp.S` preserved for EL1 FP/SIMD safety).
+- **Scheduler & Power Management**: Backported Linux 6.2 `select_idle_capacity()` CPU scan order (`20e508d375c0`), disabled `CACHE_HOT_BUDDY` for SM8550's DynamIQ Shared Unit (DSU) shared L3, and eliminated redundant `s2idle_wake()` calls in `pm_system_wakeup()`.
+- **Storage, VFS & Networking Tuning**: Reduced F2FS uncongestion wait timeout (`20ms -> 6ms`), enlarged `DEF_MIN_FSYNC_BLOCKS` (`8 -> 20`), tuned `sysctl_vfs_cache_pressure` (`100 -> 50`), and increased `_SK_MEM_PACKETS` (`256 -> 1024`).
 
-- If the patch is a cherry-pick from Linux mainline with no changes at all
-    - tag the patch subject with `UPSTREAM:`.
-    - add upstream commit information with a `(cherry picked from commit ...)` line
-    - Example:
-        - if the upstream commit message is
-```
-        important patch from upstream
+---
 
-        This is the detailed description of the important patch
+## Building Locally
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        UPSTREAM: important patch from upstream
+### Prerequisites
+- Clang/LLVM + LLD (tested with Clang 18–23 & LLD)
+- `aarch64-linux-gnu-` and `arm-linux-gnueabi-` binutils/cross-compilers
+- `bc`, `bison`, `flex`, `libssl-dev`, `libelf-dev`, `pahole` (`dwarves`), `cpio`, `lz4`, `zstd`
 
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
+### Clone & Compile
+```bash
+git clone https://github.com/LisaExists/S23-Kernel.git
+cd S23-Kernel
+./build_s23.sh
 ```
 
-- If the patch requires any changes from the upstream version, tag the patch with `BACKPORT:`
-instead of `UPSTREAM:`.
-    - use the same tags as `UPSTREAM:`
-    - add comments about the changes under the `(cherry picked from commit ...)` line
-    - Example:
-```
-        BACKPORT: important patch from upstream
+`build_s23.sh` automatically runs the official KernelSU-Next `setup.sh` script to fetch/update to the latest tagged release before configuring and compiling. Useful options:
+- `KSU_REF=dev ./build_s23.sh` or `KSU_REF=v3.4.2 ./build_s23.sh` — pass a specific tag/branch to `setup.sh` (default: latest release)
+- `SKIP_KSU_FETCH=1 ./build_s23.sh` — skip running `setup.sh` for offline rebuilds
+- `./build_s23.sh --fetch-ksu-only` — run `setup.sh` without starting a build
 
-        This is the detailed description of the important patch
+Output kernel image: `out/arch/arm64/boot/Image` (`5.15.227-android13-8-S23-dm1q-OneUI8.5`).
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+---
 
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        [joe: Resolved minor conflict in drivers/foo/bar.c ]
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+## Flashing (AnyKernel3)
 
-## Requirements for other backports: `FROMGIT:`, `FROMLIST:`,
+1. Download the `S23-Kernel-*-KSUN-AnyKernel3.zip` artifact from **GitHub Actions** (or **Releases**).
+2. Flash via a GKI-compatible custom recovery (TWRP) or kernel flasher app (e.g., Horizon Kernel Flasher / Franco Kernel Manager) on an unlocked **Galaxy S23 (`dm1q` / SM-S911B EUX)** running **One UI 8.5**.
+3. Install the matching **KernelSU-Next Manager** APK from [`KernelSU-Next/KernelSU-Next` Releases](https://github.com/KernelSU-Next/KernelSU-Next/releases/latest).
 
-- If the patch has been merged into an upstream maintainer tree, but has not yet
-been merged into Linux mainline
-    - tag the patch subject with `FROMGIT:`
-    - add info on where the patch came from as `(cherry picked from commit <sha1> <repo> <branch>)`. This
-must be a stable maintainer branch (not rebased, so don't use `linux-next` for example).
-    - if changes were required, use `BACKPORT: FROMGIT:`
-    - Example:
-        - if the commit message in the maintainer tree is
-```
-        important patch from upstream
+> **Note:** Always back up your stock `boot.img` before flashing any custom kernel.
 
-        This is the detailed description of the important patch
+---
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        FROMGIT: important patch from upstream
+## Credits
 
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        (cherry picked from commit 878a2fd9de10b03d11d2f622250285c7e63deace
-         https://git.kernel.org/pub/scm/linux/kernel/git/foo/bar.git test-branch)
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-
-- If the patch has been submitted to LKML, but not accepted into any maintainer tree
-    - tag the patch subject with `FROMLIST:`
-    - add a `Link:` tag with a link to the submittal on lore.kernel.org
-    - add a `Bug:` tag with the Android bug (required for patches not accepted into
-a maintainer tree)
-    - if changes were required, use `BACKPORT: FROMLIST:`
-    - Example:
-```
-        FROMLIST: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        Link: https://lore.kernel.org/lkml/20190619171517.GA17557@someone.com/
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-## Requirements for Android-specific patches: `ANDROID:`
-
-- If the patch is fixing a bug to Android-specific code
-    - tag the patch subject with `ANDROID:`
-    - add a `Fixes:` tag that cites the patch with the bug
-    - Example:
-```
-        ANDROID: fix android-specific bug in foobar.c
-
-        This is the detailed description of the important fix
-
-        Fixes: 1234abcd2468 ("foobar: add cool feature")
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-- If the patch is a new feature
-    - tag the patch subject with `ANDROID:`
-    - add a `Bug:` tag with the Android bug (required for android-specific features)
-
+- [Android Common Kernel (`android13-5.15-lts`)](https://android.googlesource.com/kernel/common/)
+- [samsung-sm8550/kernel_samsung_sm8550-common (Edgars Cirulis minimal OEM base)](https://github.com/samsung-sm8550/kernel_samsung_sm8550-common)
+- [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)
+- [Google BBR](https://github.com/google/bbr)
+- [AnyKernel3](https://github.com/osm0sis/AnyKernel3)

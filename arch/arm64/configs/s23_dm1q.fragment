@@ -1,0 +1,33 @@
+# Minimal, surgical S23 (dm1q / One UI 8.5) GKI 5.15 config fragment.
+# Preserves the known-booting samsung-sm8550 gki_defconfig (including
+# CONFIG_ZRAM=y, CONFIG_ZSMALLOC=y, CONFIG_RELR=y, CONFIG_UBSAN=n,
+# CONFIG_MODULE_SIG=n) and applies only targeted version/LTO/KSU/feature deltas.
+
+# Kernel identity & toolchain
+CONFIG_LOCALVERSION="-android13-8-S23-dm1q-OneUI8.5"
+# CONFIG_LOCALVERSION_AUTO is not set
+# CONFIG_WERROR is not set
+# CONFIG_LTO_CLANG_FULL is not set
+CONFIG_LTO_CLANG_THIN=y
+
+# Built-in KernelSU-Next (no SUSFS)
+CONFIG_KSU=y
+
+# Memory, compression & tmpfs xattr/ACL support
+CONFIG_LRU_GEN_ENABLED=y
+CONFIG_CRYPTO_LZ4HC=y
+CONFIG_TMPFS_XATTR=y
+CONFIG_TMPFS_POSIX_ACL=y
+
+# Networking: Google BBRv3 (default) + modern AQM qdiscs
+CONFIG_TCP_CONG_ADVANCED=y
+CONFIG_TCP_CONG_CUBIC=y
+CONFIG_TCP_CONG_BBR=y
+CONFIG_TCP_CONG_BBR3=y
+CONFIG_DEFAULT_BBR3=y
+CONFIG_NET_SCH_CAKE=y
+CONFIG_NET_SCH_PIE=y
+CONFIG_NET_SCH_FQ_PIE=y
+
+# Linux 6.14+ NTSync driver
+CONFIG_NTSYNC=y

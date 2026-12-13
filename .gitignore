@@ -160,3 +160,15 @@ x509.genkey
 
 # Documentation toolchain
 sphinx_*/
+
+# Local S23-Kernel build outputs and dynamically fetched components
+/out/
+/artifacts/
+/AnyKernel3/
+/KernelSU-Next/
+__pycache__/
+
+# Keep GitHub Actions workflows and .scmversion tracked
+!.github/
+!.github/**
+!.scmversion
