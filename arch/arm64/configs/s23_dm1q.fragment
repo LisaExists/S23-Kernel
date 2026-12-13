@@ -3,15 +3,19 @@
 # CONFIG_ZRAM=y, CONFIG_ZSMALLOC=y, CONFIG_RELR=y, CONFIG_UBSAN=n,
 # CONFIG_MODULE_SIG=n) and applies only targeted version/LTO/KSU/feature deltas.
 
-# Kernel identity & toolchain
-CONFIG_LOCALVERSION="-android13-8-S23-dm1q-OneUI8.5"
-# CONFIG_LOCALVERSION_AUTO is not set
+# Kernel identity & toolchain (produces 5.15.227-android13-8-g<shortsha>)
+CONFIG_LOCALVERSION="-android13-8"
+CONFIG_LOCALVERSION_AUTO=y
 # CONFIG_WERROR is not set
 # CONFIG_LTO_CLANG_FULL is not set
 CONFIG_LTO_CLANG_THIN=y
 
 # Built-in KernelSU-Next (no SUSFS)
 CONFIG_KSU=y
+
+# Battery & power efficiency (KMI-safe, tailored to SM8550 s2idle/qcom-cpu-lpm/walt)
+CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
+# CONFIG_RCU_LAZY_DEFAULT_OFF is not set
 
 # Memory, compression & tmpfs xattr/ACL support
 CONFIG_LRU_GEN_ENABLED=y

@@ -168,7 +168,6 @@ sphinx_*/
 /KernelSU-Next/
 __pycache__/
 
-# Keep GitHub Actions workflows and .scmversion tracked
+# Keep GitHub Actions workflows tracked
 !.github/
 !.github/**
-!.scmversion

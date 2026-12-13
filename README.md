@@ -15,6 +15,12 @@ Custom **GKI 2.0 (`android13-5.15`)** Linux **5.15.227** common kernel tailored 
 ### Root Integration
 - **KernelSU-Next (latest release, built-in, no SUSFS)**: Integrated via the official [KernelSU-Next `setup.sh`](https://kernelsu-next.github.io/webpage/pages/installation.html) script (`curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -`) on every local (`./build_s23.sh`) and GitHub Actions build. On GKI 5.15+, KernelSU-Next v3.x uses native arm64 syscall tracepoint and LSM hooks without intrusive legacy VFS patches.
 
+### Battery & Power Efficiency (KMI-Safe, SM8550-Tailored)
+- **Power-Efficient Workqueues Enabled by Default (`CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y`)**: Unbinds `WQ_POWER_EFFICIENT` workqueues across core kernel and stock QCOM/Samsung `vendor_dlkm` modules so background tasks pack onto already-awake efficiency cores instead of waking deep-idle big cores.
+- **RCU Lazy Enabled by Default (`CONFIG_RCU_LAZY=y`, `CONFIG_RCU_LAZY_DEFAULT_OFF=n`)**: Activates Google/Android RCU callback lazy batching at boot to cut idle/light-load power draw.
+- **Power-Efficient Background Pollers**: Routed `mm/vmstat` 1 Hz shepherd, `fs/fs-writeback` `dirtytime_work`, `drivers/pci` `pci_pme_work`, `drivers/scsi/ufs` `rpm_dev_flush_recheck_work`, and Samsung's 5-second `cdev_print_work` (converted to deferrable work) onto power-efficient workqueues.
+- **Suspend & Idle Wakeup Reduction**: Tightened `alarmtimer_suspend()` post-wake hold from fixed 2s to exact remaining alarm delta (`clamp(min + 1ms, 1ms..2000ms)`), cut failed suspend process-freeze timeout (`20s -> 1s`), and increased PCIe PME scan interval (`1s -> 4s`).
+
 ### Performance Backports (from Linux 6.x / Upstream)
 - **Google BBRv3 + TCP PLB**: Backported with Android KABI compliance (`CONFIG_TCP_CONG_BBR3=y`, default congestion control) alongside `FQ`, `FQ_CODEL`, `CAKE`, `PIE`, and `FQ_PIE` qdiscs.
 - **MGLRU Enabled by Default**: Multi-Gen LRU (`CONFIG_LRU_GEN_ENABLED=y`) active from boot with LZ4 / LZ4HC / ZSTD compression support.
@@ -44,13 +50,13 @@ cd S23-Kernel
 - `SKIP_KSU_FETCH=1 ./build_s23.sh` — skip running `setup.sh` for offline rebuilds
 - `./build_s23.sh --fetch-ksu-only` — run `setup.sh` without starting a build
 
-Output kernel image: `out/arch/arm64/boot/Image` (`5.15.227-android13-8-S23-dm1q-OneUI8.5`).
+Output kernel image: `out/arch/arm64/boot/Image` (`5.15.227-android13-8-g<shortsha>`).
 
 ---
 
 ## Flashing (AnyKernel3)
 
-1. Download the `S23-Kernel-*-KSUN-AnyKernel3.zip` artifact from **GitHub Actions** (or **Releases**).
+1. Download the `S23-Kernel-*-KSUN-*.zip` artifact from **GitHub Actions** (or **Releases**).
 2. Flash via a GKI-compatible custom recovery (TWRP) or kernel flasher app (e.g., Horizon Kernel Flasher / Franco Kernel Manager) on an unlocked **Galaxy S23 (`dm1q` / SM-S911B EUX)** running **One UI 8.5**.
 3. Install the matching **KernelSU-Next Manager** APK from [`KernelSU-Next/KernelSU-Next` Releases](https://github.com/KernelSU-Next/KernelSU-Next/releases/latest).
 

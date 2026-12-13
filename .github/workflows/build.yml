@@ -94,7 +94,7 @@ jobs:
 
           ### AnyKernel setup
           properties() { '
-          kernel.string=S23-Kernel (dm1q / One UI 8.5 / KernelSU-Next ${KSU_TAG})
+          kernel.string=S23-Kernel
           do.devicecheck=0
           do.modules=0
           do.systemless=1
@@ -126,7 +126,7 @@ jobs:
 
           cp out/arch/arm64/boot/Image AnyKernel3/Image
           mkdir -p artifacts
-          ZIP_NAME="S23-Kernel-${KERNEL_RELEASE}-KSUN-${KSU_TAG}-AnyKernel3.zip"
+          ZIP_NAME="S23-Kernel-${KERNEL_RELEASE}-KSUN-${KSU_TAG}.zip"
           (cd AnyKernel3 && zip -r9 "../artifacts/${ZIP_NAME}" .)
           cp out/arch/arm64/boot/Image "artifacts/Image-${KERNEL_RELEASE}"
           (cd artifacts && sha256sum "${ZIP_NAME}" "Image-${KERNEL_RELEASE}" > SHA256SUMS.txt)
@@ -152,7 +152,7 @@ jobs:
             - **Kernel release:** `${{ env.KERNEL_RELEASE }}`
             - **Root:** KernelSU-Next `${{ env.KSU_TAG }}` (latest stable fetched via official `setup.sh`, built-in, no SUSFS)
             - **Toolchain:** AOSP `clang-r584948` (Clang 22 / LLD, ThinLTO)
-            - **Highlights:** AOSP `android13-5.15-lts` (Linux `5.15.227`), Google BBRv3 + TCP PLB, MGLRU enabled by default, Linux 6.14+ NTSync, 16-byte aligned `clear_page()`, scheduler/F2FS/VFS optimizations.
+            - **Highlights:** AOSP `android13-5.15-lts` (Linux `5.15.227`), Google BBRv3 + TCP PLB, MGLRU enabled by default, Linux 6.14+ NTSync, 16-byte aligned `clear_page()`, `WQ_POWER_EFFICIENT_DEFAULT` + `RCU_LAZY` default-on, power-efficient background workqueues, and alarmtimer/PCIe/freezer power optimizations.
           files: |
             artifacts/*.zip
             artifacts/Image-*
