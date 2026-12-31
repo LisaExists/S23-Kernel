@@ -58,7 +58,7 @@ jobs:
       - name: Setup AOSP Clang toolchain (clang-r584948)
         run: |
           mkdir -p "${HOME}/toolchains/clang-r584948"
-          curl -fsSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-16.0.0_r1/clang-r584948.tar.gz" \
+          curl -fsSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/167e11df8c330bced88cdf5808f61f41d9eab330/clang-r584948.tar.gz" \
             | tar -xz -C "${HOME}/toolchains/clang-r584948"
           echo "${HOME}/toolchains/clang-r584948/bin" >> "${GITHUB_PATH}"
           echo "LD_LIBRARY_PATH=${HOME}/toolchains/clang-r584948/lib64:${LD_LIBRARY_PATH:-}" >> "${GITHUB_ENV}"
